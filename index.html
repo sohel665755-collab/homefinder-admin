@@ -75,6 +75,13 @@
   }
   #toast.show { opacity: 1; }
   #toast.bad { background: var(--danger); }
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .ph { position: relative; width: 92px; height: 70px; border-radius: 8px; overflow: hidden; background: #e8ecea; cursor: pointer; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; }
+  .ph .x { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 22px; text-align: center; padding: 0; }
+  .ph .cover { position: absolute; left: 0; bottom: 0; right: 0; background: var(--brand); color: #fff; font-size: 11px; text-align: center; padding: 1px 0; }
+  .uploadBtn { display: inline-block; background: var(--brand-light); color: var(--brand); font-weight: 600; border-radius: 10px; padding: 10px 16px; cursor: pointer; margin-top: 4px; }
+  .uploadBtn.disabled { opacity: .45; pointer-events: none; }
   footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
   @media (max-width: 560px) {
     .grid, .grid3 { grid-template-columns: 1fr; }
@@ -122,8 +129,13 @@
         <input id="fTitle" class="edit" placeholder="Modern Family House">
         <label>Location</label>
         <input id="fLocation" class="edit" placeholder="Austin, Texas">
-        <label>Image URL</label>
-        <input id="fImage" class="edit" placeholder="https://...">
+        <label>Photos</label>
+        <label id="uploadLabel" class="uploadBtn">📷 Upload photos
+          <input id="fFiles" type="file" accept="image/*" multiple hidden class="edit">
+        </label>
+        <div id="uploadStatus" class="help"></div>
+        <div id="photos" class="photos"></div>
+        <div class="help">The first photo is the cover. Tap a photo to make it the cover.</div>
         <label>Description</label>
         <textarea id="fDesc" class="edit" placeholder="Short description of the home"></textarea>
         <div class="grid">
@@ -152,7 +164,10 @@
 
       <div class="row">
         <h3 style="margin:0">Properties (<span id="count">0</span>)</h3>
-        <button id="seedBtn" class="ghost edit">Load sample data</button>
+        <span>
+          <button id="backupBtn" class="ghost">Download backup</button>
+          <button id="seedBtn" class="ghost edit">Load sample data</button>
+        </span>
       </div>
       <div id="list"></div>
     </section>
@@ -224,7 +239,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, serverTimestamp, writeBatch
+  onSnapshot, serverTimestamp, writeBatch, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -241,7 +256,12 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const $ = (id) => document.getElementById(id);
+const CLOUD_NAME = "awfdo17o";
+const UPLOAD_PRESET = "hf_upload";
+const UPLOAD_FOLDER = "homefinder";
 let role = null;
+let photos = [];
+let uploading = 0;
 let editingId = null;
 let unsubList = null;
 
@@ -305,6 +325,8 @@ onAuthStateChanged(auth, async (user) => {
   $("roleBadge").textContent = isAdmin() ? "Admin" : "View only";
   $("viewerNote").classList.toggle("hidden", isAdmin());
   document.querySelectorAll(".edit").forEach((el) => (el.disabled = !isAdmin()));
+  $("uploadLabel").classList.toggle("disabled", !isAdmin());
+  renderPhotos();
   startList();
   loadSettings();
 });
@@ -334,7 +356,7 @@ function startList() {
       el.className = "item";
       const price = "$" + Number(p.price || 0).toLocaleString() + (p.forRent ? "/mo" : "");
       el.innerHTML = `
-        <img src="${esc(p.image)}" alt="" onerror="this.style.visibility='hidden'">
+        <img src="${esc((p.images && p.images[0]) || p.image)}" alt="" onerror="this.style.visibility='hidden'">
         <div class="info">
           <b>${esc(p.title) || "(no title)"}</b>
           <div class="muted">${esc(p.location)}</div>
@@ -361,7 +383,8 @@ function readForm() {
   return {
     title: $("fTitle").value.trim(),
     location: $("fLocation").value.trim(),
-    image: $("fImage").value.trim(),
+    image: photos[0] || "",
+    images: photos.slice(),
     description: $("fDesc").value.trim(),
     forRent: $("fType").value === "rent",
     price: num("fPrice"),
@@ -372,7 +395,10 @@ function readForm() {
   };
 }
 function clearForm() {
-  ["fTitle", "fLocation", "fImage", "fDesc", "fPrice", "fBeds", "fBaths", "fArea"].forEach((id) => ($(id).value = ""));
+  ["fTitle", "fLocation", "fDesc", "fPrice", "fBeds", "fBaths", "fArea"].forEach((id) => ($(id).value = ""));
+  photos = [];
+  renderPhotos();
+  $("uploadStatus").textContent = "";
   $("fType").value = "sale";
   editingId = null;
   $("formTitle").textContent = "Add a property";
@@ -383,7 +409,8 @@ function startEdit(id, p) {
   editingId = id;
   $("fTitle").value = p.title || "";
   $("fLocation").value = p.location || "";
-  $("fImage").value = p.image || "";
+  photos = Array.isArray(p.images) && p.images.length ? p.images.slice() : (p.image ? [p.image] : []);
+  renderPhotos();
   $("fDesc").value = p.description || "";
   $("fType").value = p.forRent ? "rent" : "sale";
   $("fPrice").value = p.price ?? "";
@@ -402,6 +429,9 @@ $("savePropBtn").onclick = async () => {
   const data = readForm();
   if (!data.title) { toast("Please enter a title.", true); return; }
   if (!data.location) { toast("Please enter a location.", true); return; }
+  if (!(data.price > 0)) { toast("Please enter a price greater than 0.", true); return; }
+  if (uploading > 0) { toast("Please wait, photos are still uploading.", true); return; }
+  if (!photos.length) { toast("Please upload at least one photo.", true); return; }
   $("savePropBtn").disabled = true;
   try {
     if (editingId) {
@@ -460,12 +490,116 @@ $("seedBtn").onclick = async () => {
   try {
     const batch = writeBatch(db);
     SAMPLES.forEach((s, i) => {
-      batch.set(doc(db, "properties", "sample-" + (i + 1)), { ...s, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      batch.set(doc(db, "properties", "sample-" + (i + 1)), { ...s, images: [s.image], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
     });
     await batch.commit();
     toast("Sample properties added");
   } catch (e) {
     toast("Failed: " + e.message, true);
+  }
+};
+
+// ---------- photos ----------
+function renderPhotos() {
+  const box = $("photos");
+  box.innerHTML = "";
+  photos.forEach((url, i) => {
+    const d = document.createElement("div");
+    d.className = "ph";
+    d.innerHTML = `<img src="${esc(url)}" alt="">` + (i === 0 ? '<div class="cover">Cover</div>' : "");
+    if (isAdmin()) {
+      d.title = "Tap to make cover";
+      d.onclick = () => { photos.unshift(photos.splice(i, 1)[0]); renderPhotos(); };
+      const x = document.createElement("button");
+      x.className = "x"; x.textContent = "✕"; x.title = "Remove";
+      x.onclick = (e) => { e.stopPropagation(); photos.splice(i, 1); renderPhotos(); };
+      d.append(x);
+    }
+    box.append(d);
+  });
+}
+
+// Shrink big phone photos before upload (saves free storage and loads faster).
+function shrink(file, max = 1600) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob((b) => resolve(b || file), "image/jpeg", 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
+async function uploadOne(file) {
+  const blob = await shrink(file);
+  const fd = new FormData();
+  fd.append("file", blob);
+  fd.append("upload_preset", UPLOAD_PRESET);
+  fd.append("folder", UPLOAD_FOLDER);
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: "POST", body: fd });
+  const json = await res.json();
+  if (!res.ok || !json.secure_url) throw new Error((json.error && json.error.message) || "Upload failed");
+  // Auto format, auto quality and a sensible width for phones.
+  return json.secure_url.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_1200/");
+}
+
+$("fFiles").onchange = async (e) => {
+  if (!isAdmin()) return;
+  const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith("image/"));
+  e.target.value = "";
+  if (!files.length) return;
+  if (photos.length + files.length > 10) { toast("Maximum 10 photos per property.", true); return; }
+  uploading += files.length;
+  let done = 0, failed = 0;
+  const show = () => ($("uploadStatus").textContent = uploading > 0 ? `Uploading ${done + failed + 1} of ${files.length}...` : "");
+  show();
+  for (const f of files) {
+    try {
+      photos.push(await uploadOne(f));
+      done++;
+      renderPhotos();
+    } catch (err) {
+      failed++;
+    }
+    uploading--;
+    show();
+  }
+  $("uploadStatus").textContent = failed ? `${done} uploaded, ${failed} failed.` : `${done} photo(s) uploaded.`;
+  if (failed) toast("Some photos failed to upload.", true);
+};
+
+// ---------- backup ----------
+$("backupBtn").onclick = async () => {
+  try {
+    const out = { exportedAt: new Date().toISOString(), properties: [], settings: null };
+    const snap = await getDocs(collection(db, "properties"));
+    snap.forEach((d) => {
+      const p = { id: d.id, ...d.data() };
+      ["createdAt", "updatedAt"].forEach((k) => { if (p[k] && p[k].toDate) p[k] = p[k].toDate().toISOString(); });
+      out.properties.push(p);
+    });
+    const st = await getDoc(doc(db, "settings", "app"));
+    if (st.exists()) {
+      const s = st.data();
+      if (s.updatedAt && s.updatedAt.toDate) s.updatedAt = s.updatedAt.toDate().toISOString();
+      out.settings = s;
+    }
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "homefinder-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.append(a); a.click(); a.remove();
+    toast(`Backup downloaded (${out.properties.length} properties)`);
+  } catch (e) {
+    toast("Backup failed: " + e.message, true);
   }
 };
 
