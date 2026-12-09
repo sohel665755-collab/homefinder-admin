@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeFinder Admin</title>
+<style>
+  :root {
+    --brand: #1E6F5C;
+    --brand-light: #e3f1ec;
+    --bg: #f4f6f5;
+    --card: #ffffff;
+    --text: #1d2321;
+    --muted: #6b7672;
+    --danger: #c0392b;
+    --border: #dfe5e2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 15px;
+  }
+  .hidden { display: none !important; }
+  header {
+    background: var(--brand); color: #fff; padding: 14px 16px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  .badge { background: #fff; color: var(--brand); border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .who { font-size: 13px; opacity: .9; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  .narrow { max-width: 380px; margin: 60px auto; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea, select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+    font: inherit; background: #fff; color: var(--text);
+  }
+  input[type=checkbox] { width: auto; transform: scale(1.3); margin-right: 8px; }
+  input[type=color] { padding: 2px; height: 42px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  button {
+    font: inherit; border: none; border-radius: 10px; padding: 10px 16px; cursor: pointer;
+    background: var(--brand); color: #fff; font-weight: 600;
+  }
+  button.ghost { background: var(--brand-light); color: var(--brand); }
+  button.danger { background: #fdecea; color: var(--danger); }
+  button.light { background: rgba(255,255,255,.2); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .tab.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .item { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .item img { width: 84px; height: 64px; object-fit: cover; border-radius: 8px; background: #e8ecea; flex-shrink: 0; }
+  .item .info { flex: 1; min-width: 0; }
+  .item .info b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .btns { display: flex; flex-direction: column; gap: 6px; }
+  .item .btns button { padding: 6px 12px; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .note { background: #fff7e0; border: 1px solid #f1d98a; color: #6b5200; border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; }
+  .error { color: var(--danger); font-size: 14px; min-height: 20px; margin-top: 8px; }
+  .check { display: flex; align-items: center; margin-top: 12px; font-size: 15px; color: var(--text); }
+  .help { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .section-title { font-weight: 700; margin: 18px 0 2px; color: var(--brand); }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: #222; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 14px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90%;
+  }
+  #toast.show { opacity: 1; }
+  #toast.bad { background: var(--danger); }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+  @media (max-width: 560px) {
+    .grid, .grid3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="loginView" class="card narrow hidden">
+  <h2>HomeFinder Admin</h2>
+  <p class="muted">Sign in to manage the app.</p>
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="username">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password">
+  <div class="actions"><button id="loginBtn">Sign in</button></div>
+  <div id="loginErr" class="error"></div>
+</div>
+
+<!-- ============ MAIN ============ -->
+<div id="mainView" class="hidden">
+  <header>
+    <h1>HomeFinder Admin</h1>
+    <span id="roleBadge" class="badge"></span>
+    <span id="who" class="who"></span>
+    <button id="logoutBtn" class="light">Log out</button>
+  </header>
+
+  <main>
+    <div id="viewerNote" class="note hidden">
+      You are using a <b>view-only demo account</b>. You can look around, but changes are disabled.
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="propsTab">Properties</button>
+      <button class="tab" data-tab="controlTab">App Control</button>
+    </div>
+
+    <!-- ---------- PROPERTIES ---------- -->
+    <section id="propsTab">
+      <div class="card">
+        <h3 id="formTitle">Add a property</h3>
+        <label>Title</label>
+        <input id="fTitle" class="edit" placeholder="Modern Family House">
+        <label>Location</label>
+        <input id="fLocation" class="edit" placeholder="Austin, Texas">
+        <label>Image URL</label>
+        <input id="fImage" class="edit" placeholder="https://...">
+        <label>Description</label>
+        <textarea id="fDesc" class="edit" placeholder="Short description of the home"></textarea>
+        <div class="grid">
+          <div>
+            <label>Type</label>
+            <select id="fType" class="edit">
+              <option value="sale">For Sale</option>
+              <option value="rent">For Rent (price per month)</option>
+            </select>
+          </div>
+          <div>
+            <label>Price (USD)</label>
+            <input id="fPrice" class="edit" type="number" min="0" placeholder="450000">
+          </div>
+        </div>
+        <div class="grid3">
+          <div><label>Beds</label><input id="fBeds" class="edit" type="number" min="0" placeholder="3"></div>
+          <div><label>Baths</label><input id="fBaths" class="edit" type="number" min="0" placeholder="2"></div>
+          <div><label>Area (sqft)</label><input id="fArea" class="edit" type="number" min="0" placeholder="1800"></div>
+        </div>
+        <div class="actions">
+          <button id="savePropBtn" class="edit">Save property</button>
+          <button id="cancelEditBtn" class="ghost hidden">Cancel editing</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <h3 style="margin:0">Properties (<span id="count">0</span>)</h3>
+        <button id="seedBtn" class="ghost edit">Load sample data</button>
+      </div>
+      <div id="list"></div>
+    </section>
+
+    <!-- ---------- APP CONTROL ---------- -->
+    <section id="controlTab" class="hidden">
+      <div class="card">
+        <h3>App Control</h3>
+        <p class="muted">Changes here reach every user's app instantly. No new build needed.</p>
+
+        <div class="section-title">Maintenance mode</div>
+        <label class="check"><input id="sMaint" type="checkbox" class="edit">Turn on maintenance mode</label>
+        <label>Maintenance message</label>
+        <input id="sMaintMsg" class="edit" placeholder="We are improving the app. Please check back soon.">
+        <div class="help">When on, users see this message instead of the app.</div>
+
+        <div class="section-title">Update notice</div>
+        <div class="grid">
+          <div>
+            <label>Latest build number</label>
+            <input id="sLatest" class="edit" type="number" min="0" placeholder="0">
+            <div class="help">Users on an older build see "Update available" (they can skip).</div>
+          </div>
+          <div>
+            <label>Minimum build number</label>
+            <input id="sMin" class="edit" type="number" min="0" placeholder="0">
+            <div class="help">Users below this must update to keep using the app.</div>
+          </div>
+        </div>
+        <label>Update link (Play Store or download link)</label>
+        <input id="sUpdateUrl" class="edit" placeholder="https://play.google.com/store/apps/details?id=...">
+        <label>Update message</label>
+        <input id="sUpdateMsg" class="edit" placeholder="A new version is available with improvements.">
+
+        <div class="section-title">Announcement banner</div>
+        <label class="check"><input id="sAnnOn" type="checkbox" class="edit">Show announcement</label>
+        <label>Announcement text</label>
+        <input id="sAnn" class="edit" placeholder="New listings added this week!">
+
+        <div class="section-title">Branding</div>
+        <div class="grid">
+          <div>
+            <label>App name</label>
+            <input id="sAppName" class="edit" placeholder="HomeFinder">
+          </div>
+          <div>
+            <label>Main color</label>
+            <input id="sColor" class="edit" type="color" value="#1E6F5C">
+          </div>
+        </div>
+        <label>Contact phone (for "Contact agent")</label>
+        <input id="sPhone" class="edit" placeholder="+1 555 000 0000">
+
+        <div class="actions">
+          <button id="saveSettingsBtn" class="edit">Save settings</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>Demo by Sohel Khan</footer>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+  onSnapshot, serverTimestamp, writeBatch
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDbIXx2XlsIjFuyZG7Zekw80AXmNpo-S2U",
+  authDomain: "homefinder-demo-e7d58.firebaseapp.com",
+  projectId: "homefinder-demo-e7d58",
+  storageBucket: "homefinder-demo-e7d58.firebasestorage.app",
+  messagingSenderId: "525965394531",
+  appId: "1:525965394531:web:fadb0dea198780c4bf2e56"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = (id) => document.getElementById(id);
+let role = null;
+let editingId = null;
+let unsubList = null;
+
+// ---------- helpers ----------
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+let toastTimer;
+function toast(msg, bad = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = ""), 2800);
+}
+const isAdmin = () => role === "admin";
+function num(id) { const v = Number($(id).value); return Number.isFinite(v) && v >= 0 ? Math.round(v) : 0; }
+
+// ---------- login ----------
+$("loginBtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  const email = $("email").value.trim().toLowerCase();
+  const pass = $("password").value;
+  if (!email || !pass) { $("loginErr").textContent = "Please enter email and password."; return; }
+  $("loginBtn").disabled = true;
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (e) {
+    $("loginErr").textContent = "Sign in failed. Check your email and password.";
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+};
+$("password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("loginBtn").click(); });
+$("logoutBtn").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (user) => {
+  if (unsubList) { unsubList(); unsubList = null; }
+  if (!user) {
+    role = null;
+    $("mainView").classList.add("hidden");
+    $("loginView").classList.remove("hidden");
+    return;
+  }
+  try {
+    const snap = await getDoc(doc(db, "admins", user.email));
+    role = snap.exists() ? snap.data().role : null;
+  } catch (e) {
+    role = null;
+  }
+  if (role !== "admin" && role !== "viewer") {
+    await signOut(auth);
+    $("loginErr").textContent = "This account does not have access.";
+    return;
+  }
+  $("loginView").classList.add("hidden");
+  $("mainView").classList.remove("hidden");
+  $("who").textContent = user.email;
+  $("roleBadge").textContent = isAdmin() ? "Admin" : "View only";
+  $("viewerNote").classList.toggle("hidden", isAdmin());
+  document.querySelectorAll(".edit").forEach((el) => (el.disabled = !isAdmin()));
+  startList();
+  loadSettings();
+});
+
+// ---------- tabs ----------
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["propsTab", "controlTab"].forEach((id) => $(id).classList.toggle("hidden", id !== btn.dataset.tab));
+  };
+});
+
+// ---------- properties ----------
+function startList() {
+  unsubList = onSnapshot(collection(db, "properties"), (snap) => {
+    $("count").textContent = snap.size;
+    const list = $("list");
+    list.innerHTML = "";
+    if (snap.empty) {
+      list.innerHTML = '<p class="muted">No properties yet. The app shows built-in sample data until you add one here.</p>';
+      return;
+    }
+    snap.forEach((d) => {
+      const p = d.data();
+      const el = document.createElement("div");
+      el.className = "item";
+      const price = "$" + Number(p.price || 0).toLocaleString() + (p.forRent ? "/mo" : "");
+      el.innerHTML = `
+        <img src="${esc(p.image)}" alt="" onerror="this.style.visibility='hidden'">
+        <div class="info">
+          <b>${esc(p.title) || "(no title)"}</b>
+          <div class="muted">${esc(p.location)}</div>
+          <div>${p.forRent ? "For Rent" : "For Sale"} · ${esc(price)}</div>
+        </div>`;
+      if (isAdmin()) {
+        const btns = document.createElement("div");
+        btns.className = "btns";
+        const edit = document.createElement("button");
+        edit.className = "ghost"; edit.textContent = "Edit";
+        edit.onclick = () => startEdit(d.id, p);
+        const del = document.createElement("button");
+        del.className = "danger"; del.textContent = "Delete";
+        del.onclick = () => removeProperty(d.id, p.title);
+        btns.append(edit, del);
+        el.append(btns);
+      }
+      list.append(el);
+    });
+  }, (err) => toast("Could not load properties: " + err.message, true));
+}
+
+function readForm() {
+  return {
+    title: $("fTitle").value.trim(),
+    location: $("fLocation").value.trim(),
+    image: $("fImage").value.trim(),
+    description: $("fDesc").value.trim(),
+    forRent: $("fType").value === "rent",
+    price: num("fPrice"),
+    beds: num("fBeds"),
+    baths: num("fBaths"),
+    area: num("fArea"),
+    updatedAt: serverTimestamp(),
+  };
+}
+function clearForm() {
+  ["fTitle", "fLocation", "fImage", "fDesc", "fPrice", "fBeds", "fBaths", "fArea"].forEach((id) => ($(id).value = ""));
+  $("fType").value = "sale";
+  editingId = null;
+  $("formTitle").textContent = "Add a property";
+  $("savePropBtn").textContent = "Save property";
+  $("cancelEditBtn").classList.add("hidden");
+}
+function startEdit(id, p) {
+  editingId = id;
+  $("fTitle").value = p.title || "";
+  $("fLocation").value = p.location || "";
+  $("fImage").value = p.image || "";
+  $("fDesc").value = p.description || "";
+  $("fType").value = p.forRent ? "rent" : "sale";
+  $("fPrice").value = p.price ?? "";
+  $("fBeds").value = p.beds ?? "";
+  $("fBaths").value = p.baths ?? "";
+  $("fArea").value = p.area ?? "";
+  $("formTitle").textContent = "Edit property";
+  $("savePropBtn").textContent = "Update property";
+  $("cancelEditBtn").classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("cancelEditBtn").onclick = clearForm;
+
+$("savePropBtn").onclick = async () => {
+  if (!isAdmin()) return;
+  const data = readForm();
+  if (!data.title) { toast("Please enter a title.", true); return; }
+  if (!data.location) { toast("Please enter a location.", true); return; }
+  $("savePropBtn").disabled = true;
+  try {
+    if (editingId) {
+      await updateDoc(doc(db, "properties", editingId), data);
+      toast("Property updated");
+    } else {
+      data.createdAt = serverTimestamp();
+      await addDoc(collection(db, "properties"), data);
+      toast("Property added");
+    }
+    clearForm();
+  } catch (e) {
+    toast("Save failed: " + e.message, true);
+  } finally {
+    $("savePropBtn").disabled = false;
+  }
+};
+
+async function removeProperty(id, title) {
+  if (!isAdmin()) return;
+  if (!confirm(`Delete "${title || "this property"}"?`)) return;
+  try {
+    await deleteDoc(doc(db, "properties", id));
+    toast("Property deleted");
+    if (editingId === id) clearForm();
+  } catch (e) {
+    toast("Delete failed: " + e.message, true);
+  }
+}
+
+const IMG = "https://images.unsplash.com/";
+const SAMPLES = [
+  { title: "Modern Family House", location: "Austin, Texas", image: IMG + "photo-1568605114967-8130f3a36994?w=800",
+    description: "A bright family home with an open kitchen, a large garden and a two-car garage. Quiet street close to schools and parks.",
+    price: 450000, beds: 4, baths: 3, area: 2400, forRent: false },
+  { title: "Cozy City Apartment", location: "Chicago, Illinois", image: IMG + "photo-1502672260266-1c1ef2d93688?w=800",
+    description: "Fully furnished apartment in the city centre. Walking distance to metro, shops and restaurants. Utilities included.",
+    price: 1800, beds: 2, baths: 1, area: 950, forRent: true },
+  { title: "Luxury Villa with Pool", location: "Miami, Florida", image: IMG + "photo-1512917774080-9991f1c4c750?w=800",
+    description: "Stunning villa with a private pool, sea view terrace and smart home features. Perfect for luxury living.",
+    price: 1250000, beds: 5, baths: 5, area: 4800, forRent: false },
+  { title: "Suburban Townhouse", location: "Denver, Colorado", image: IMG + "photo-1570129477492-45c003edd2be?w=800",
+    description: "Three-storey townhouse with a rooftop deck and mountain views. Newly renovated kitchen and bathrooms.",
+    price: 2600, beds: 3, baths: 2, area: 1700, forRent: true },
+  { title: "White Colonial Home", location: "Boston, Massachusetts", image: IMG + "photo-1564013799919-ab600027ffc6?w=800",
+    description: "Elegant two-storey home with a wraparound balcony, private pool and tropical garden. Close to the university.",
+    price: 620000, beds: 3, baths: 2, area: 2100, forRent: false },
+  { title: "Glass Modern Residence", location: "Los Angeles, California", image: IMG + "photo-1600596542815-ffad4c1539a9?w=800",
+    description: "Architect-designed residence with floor-to-ceiling windows, home cinema and outdoor lounge.",
+    price: 7500, beds: 4, baths: 4, area: 3600, forRent: true },
+];
+
+$("seedBtn").onclick = async () => {
+  if (!isAdmin()) return;
+  if (!confirm("Add the 6 sample properties to the database?")) return;
+  try {
+    const batch = writeBatch(db);
+    SAMPLES.forEach((s, i) => {
+      batch.set(doc(db, "properties", "sample-" + (i + 1)), { ...s, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    });
+    await batch.commit();
+    toast("Sample properties added");
+  } catch (e) {
+    toast("Failed: " + e.message, true);
+  }
+};
+
+// ---------- app control ----------
+async function loadSettings() {
+  try {
+    const snap = await getDoc(doc(db, "settings", "app"));
+    const s = snap.exists() ? snap.data() : {};
+    $("sMaint").checked = !!s.maintenance;
+    $("sMaintMsg").value = s.maintenanceMessage || "";
+    $("sLatest").value = s.latestBuild ?? 0;
+    $("sMin").value = s.minBuild ?? 0;
+    $("sUpdateUrl").value = s.updateUrl || "";
+    $("sUpdateMsg").value = s.updateMessage || "";
+    $("sAnnOn").checked = !!s.announcementOn;
+    $("sAnn").value = s.announcement || "";
+    $("sAppName").value = s.appName || "";
+    $("sColor").value = /^#[0-9a-fA-F]{6}$/.test(s.primaryColor || "") ? s.primaryColor : "#1E6F5C";
+    $("sPhone").value = s.contactPhone || "";
+  } catch (e) {
+    toast("Could not load settings: " + e.message, true);
+  }
+}
+
+$("saveSettingsBtn").onclick = async () => {
+  if (!isAdmin()) return;
+  const latest = num("sLatest");
+  const min = num("sMin");
+  if (min > latest) { toast("Minimum build cannot be higher than latest build.", true); return; }
+  const url = $("sUpdateUrl").value.trim();
+  if (url && !/^https:\/\//i.test(url)) { toast("Update link must start with https://", true); return; }
+  $("saveSettingsBtn").disabled = true;
+  try {
+    await setDoc(doc(db, "settings", "app"), {
+      maintenance: $("sMaint").checked,
+      maintenanceMessage: $("sMaintMsg").value.trim(),
+      latestBuild: latest,
+      minBuild: min,
+      updateUrl: url,
+      updateMessage: $("sUpdateMsg").value.trim(),
+      announcementOn: $("sAnnOn").checked,
+      announcement: $("sAnn").value.trim(),
+      appName: $("sAppName").value.trim(),
+      primaryColor: $("sColor").value,
+      contactPhone: $("sPhone").value.trim(),
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+    toast("Settings saved. Apps update instantly.");
+  } catch (e) {
+    toast("Save failed: " + e.message, true);
+  } finally {
+    $("saveSettingsBtn").disabled = false;
+  }
+};
+</script>
+</body>
+</html>
